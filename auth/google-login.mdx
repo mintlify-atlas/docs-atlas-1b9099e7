@@ -1,0 +1,117 @@
+---
+title: "Sign in with Google on Incidencias Smart"
+description: "Use your Google account to sign in to Incidencias Smart with the native Capacitor Google Auth plugin — no browser popup, no manual password required."
+---
+
+Incidencias Smart supports Google Sign-In through the `@codetrix-studio/capacitor-google-auth` Capacitor plugin. This is a **native** sign-in flow that uses the Google Sign-In SDK on Android — it does not open a web browser popup. The plugin communicates directly with Google's native authentication layer and returns a user profile that is then validated by the Laravel backend.
+
+## Sign-in flow
+
+<Steps>
+  <Step title="Initialize the plugin on page load">
+    `GoogleAuth.initialize()` is called inside `ngOnInit` every time the login page loads. This prepares the native Google Sign-In client before the user taps the button.
+
+    ```typescript
+    // login.page.ts
+    ngOnInit() {
+      GoogleAuth.initialize();
+    }
+    ```
+  </Step>
+  <Step title="Trigger Google Sign-In">
+    When the user taps "Sign in with Google", the app calls `GoogleAuth.signIn()`. This opens the native Google account picker on Android.
+
+    ```typescript
+    const user = await GoogleAuth.signIn();
+    ```
+
+    The returned `user` object contains `name` (or `displayName`), `email`, and `imageUrl`.
+  </Step>
+  <Step title="Send profile to the Laravel backend">
+    The app assembles a payload from the Google profile and POSTs it to `/api/login-google`:
+
+    ```typescript
+    // login.page.ts — Google data payload
+    const googleData = {
+      name: user.name || user.displayName || 'Usuario Google',
+      email: user.email,
+      photoURL: user.imageUrl || null
+    };
+
+    this.authService.loginGoogleBackend(googleData).subscribe({ ... });
+    ```
+  </Step>
+  <Step title="Store the session">
+    On a successful backend response, the app stores the Sanctum token via `guardarSesion` (same as email/password login), then additionally saves two Google-specific values in `localStorage`:
+
+    ```typescript
+    localStorage.setItem('login_method', 'google');
+    if (googleData.photoURL) {
+      localStorage.setItem('user_photo', googleData.photoURL);
+    }
+    ```
+  </Step>
+  <Step title="Navigate to the home tab">
+    The app navigates to `/tabs/home`. If the backend returns an error, `GoogleAuth.signOut()` is called first to undo the native Google session before showing an error alert.
+  </Step>
+</Steps>
+
+## API call
+
+```bash
+POST https://incidenciassmart.site/api/login-google
+Content-Type: application/json
+```
+
+<Info>
+The backend receives only three fields from the Google profile. It uses the email address to look up or create the user account. No Google OAuth tokens or ID tokens are forwarded to the Laravel server — only the user profile data.
+</Info>
+
+**Request body:**
+
+```json
+{
+  "name": "Juan Pérez García",
+  "email": "juan@gmail.com",
+  "photoURL": "https://lh3.googleusercontent.com/a/..."
+}
+```
+
+**Success response:**
+
+```json
+{
+  "access_token": "2|xyz789...",
+  "user": {
+    "id": 17,
+    "name": "Juan Pérez García",
+    "email": "juan@gmail.com",
+    "status": "ciudadano"
+  }
+}
+```
+
+## Sign-out
+
+When a user who signed in with Google logs out, the app calls `GoogleAuth.signOut()` before clearing `localStorage`. This ensures the native Google session is also terminated and the account picker appears again on the next sign-in.
+
+```typescript
+// perfil.page.ts — Google-aware logout
+async ejecutarCerrarSesion() {
+  if (this.usuario.is_google) {
+    try {
+      await GoogleAuth.signOut();
+    } catch (e) {
+      console.log('Sesión de Google ya estaba cerrada o hubo un error', e);
+    }
+  }
+  localStorage.clear();
+  this.router.navigate(['/login']);
+}
+```
+
+The `is_google` flag is derived from `localStorage.getItem('login_method') === 'google'` each time the profile page loads.
+
+<Note>
+`@codetrix-studio/capacitor-google-auth` behaves differently depending on the runtime environment. On Android it uses the native Google Sign-In SDK. In a desktop web browser it may fall back to a popup flow or fail entirely. Always test the Google login flow on a physical Android device or emulator.
+</Note>

@@ -1,0 +1,94 @@
+{
+  "projectType": "saas",
+  "projectName": "Incidencias Smart",
+  "projectDescription": "A citizen mobile app built with Ionic and Angular that lets verified residents report urban incidents to local government with geolocated photos and real-time status tracking.",
+  "theme": "almond",
+  "primaryColor": "#277bfc",
+  "lightColor": "#8bbcfc",
+  "darkColor": "#041c3c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "auth/overview",
+              "auth/registration",
+              "auth/google-login",
+              "auth/password-recovery"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/incident-reporting",
+              "features/map-geolocation",
+              "features/my-reports",
+              "features/account-verification",
+              "features/push-notifications"
+            ]
+          },
+          {
+            "group": "Setup & Configuration",
+            "pages": [
+              "setup/prerequisites",
+              "setup/environment",
+              "setup/android-build",
+              "setup/firebase-setup"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Backend API",
+            "pages": [
+              "api/overview",
+              "api/auth-endpoints",
+              "api/incidents-endpoints",
+              "api/user-endpoints"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Citizen account registration with CURP and INE document verification",
+    "Google Sign-In integration via Capacitor native plugin",
+    "Geolocated incident reporting with interactive Leaflet map",
+    "Photo evidence capture from camera or gallery with image compression",
+    "Real-time report status tracking (pending, in-process, resolved)",
+    "Firebase Cloud Messaging push notifications",
+    "Admin-driven account approval workflow with correction requests",
+    "Password recovery via email PIN",
+    "Secure token-based authentication with Laravel Sanctum"
+  ],
+  "publicApiSurface": [
+    "POST /api/register — Create a new citizen account with CURP and INE documents",
+    "POST /api/login — Authenticate with email and password",
+    "POST /api/login-google — Authenticate via Google OAuth",
+    "POST /api/logout — Invalidate the current session token",
+    "GET /api/user — Retrieve authenticated user profile and status",
+    "POST /api/verificar-cuenta — Submit CURP and INE documents for account verification",
+    "POST /api/forgot-password — Request a PIN for password recovery",
+    "POST /api/reset-password-pin — Reset password using the emailed PIN",
+    "POST /api/user/profile/password — Change password for authenticated user",
+    "POST /api/user/fcm-token — Register a Firebase Cloud Messaging device token",
+    "GET /api/categorias — List available incident categories",
+    "POST /api/incidencias — Submit a new geolocated incident report",
+    "GET /api/mis-reportes — Retrieve all reports submitted by the current user"
+  ]
+}

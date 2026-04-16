@@ -1,0 +1,232 @@
+---
+title: "User profile and account API endpoints"
+description: "Full reference for Incidencias Smart user endpoints: get profile, submit verification documents, change password, and register FCM push tokens."
+---
+
+The Incidencias Smart user endpoints manage the authenticated user's profile, document verification workflow, password management, and Firebase Cloud Messaging token registration. All endpoints in this group require a valid Bearer token. The user's `status` field controls which features are accessible; see the status values documented under `GET /api/user` for details.
+
+---
+
+## GET /api/user
+
+Returns the full profile of the currently authenticated user. The app calls this endpoint every time a protected screen loads to synchronise the locally cached user object with the server's current state (particularly `status` and `correction_fields`).
+
+### Request
+
+```
+GET https://incidenciassmart.site/api/user
+Authorization: Bearer {token}
+```
+
+No body required.
+
+### Response
+
+```json
+{
+  "id": 42,
+  "name": "María García",
+  "email": "maria@example.com",
+  "curp": "GARM900101HDFXXX00",
+  "status": "approved",
+  "rejection_reason": null,
+  "correction_fields": []
+}
+```
+
+<ResponseField name="id" type="number">
+  Unique user identifier.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  User's full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  User's email address.
+</ResponseField>
+
+<ResponseField name="curp" type="string">
+  Mexican CURP identifier (18 characters, uppercase).
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Account verification status. Possible values:
+
+  - `invitado` — Default status for all new accounts. Identity documents have not yet been submitted.
+  - `pending` — Documents submitted and awaiting administrator review.
+  - `approved` — Account fully verified; user can submit incident reports.
+  - `action_required` — Administrator has flagged specific fields for correction. See `correction_fields`.
+  - `rejected` — Account has been rejected. See `rejection_reason`.
+</ResponseField>
+
+<ResponseField name="rejection_reason" type="string | null">
+  Human-readable explanation provided by the administrator when the account was rejected. `null` for all other statuses.
+</ResponseField>
+
+<ResponseField name="correction_fields" type="string[]">
+  Array of field names the user must correct when `status` is `action_required`. Possible values in the array: `"curp"`, `"ine_frente"`, `"ine_reverso"`.
+</ResponseField>
+
+### curl example
+
+```bash
+curl https://incidenciassmart.site/api/user \
+  -H "Authorization: Bearer {token}"
+```
+
+---
+
+## POST /api/verificar-cuenta
+
+Submits or re-submits identity verification documents. Called by users with `status: "invitado"` (first-time submission) or `status: "action_required"` (correction submission). Only the fields listed in `correction_fields` need to be included when correcting.
+
+### Request
+
+```
+POST https://incidenciassmart.site/api/verificar-cuenta
+Authorization: Bearer {token}
+Content-Type: multipart/form-data
+```
+
+<ParamField body="curp" type="string">
+  CURP identifier (18 characters). Required when `"curp"` is in `correction_fields`, or on first submission for `invitado` users. The app uppercases the value before sending.
+</ParamField>
+
+<ParamField body="ine_frente" type="file">
+  JPEG image of the front of the INE. Required when `"ine_frente"` is in `correction_fields`, or on first submission.
+</ParamField>
+
+<ParamField body="ine_reverso" type="file">
+  JPEG image of the back of the INE. Required when `"ine_reverso"` is in `correction_fields`, or on first submission.
+</ParamField>
+
+### Response
+
+```json
+{
+  "user": {
+    "id": 42,
+    "name": "María García",
+    "email": "maria@example.com",
+    "curp": "GARM900101HDFXXX00",
+    "status": "pending",
+    "rejection_reason": null,
+    "correction_fields": []
+  }
+}
+```
+
+<ResponseField name="user" type="object">
+  <Expandable title="user fields">
+    <ResponseField name="id" type="number">Unique user identifier.</ResponseField>
+    <ResponseField name="name" type="string">User's full name.</ResponseField>
+    <ResponseField name="email" type="string">User's email address.</ResponseField>
+    <ResponseField name="curp" type="string">Updated CURP value.</ResponseField>
+    <ResponseField name="status" type="string">New account status after submission, typically `"pending"`.</ResponseField>
+    <ResponseField name="rejection_reason" type="string | null">Rejection reason if applicable, otherwise `null`.</ResponseField>
+    <ResponseField name="correction_fields" type="string[]">Fields still requiring correction; empty array after a successful submission.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### curl example
+
+```bash
+curl -X POST https://incidenciassmart.site/api/verificar-cuenta \
+  -H "Authorization: Bearer {token}" \
+  -F "curp=GARM900101HDFXXX00" \
+  -F "ine_frente=@/path/to/frente.jpg" \
+  -F "ine_reverso=@/path/to/reverso.jpg"
+```
+
+---
+
+## POST /api/user/profile/password
+
+Updates the password of the authenticated user. Only available to users whose `status` is `"ciudadano"` or `"approved"`. The app enforces this check client-side before opening the change-password modal.
+
+### Request
+
+```
+POST https://incidenciassmart.site/api/user/profile/password
+Authorization: Bearer {token}
+Content-Type: application/json
+```
+
+<ParamField body="current_password" type="string" required>
+  The user's existing password, used to confirm identity before allowing the change.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The new password.
+</ParamField>
+
+<ParamField body="password_confirmation" type="string" required>
+  Must match `password`.
+</ParamField>
+
+### Response
+
+```json
+{
+  "message": "Contraseña actualizada correctamente."
+}
+```
+
+### Errors
+
+| Code | Reason |
+|---|---|
+| `422` | `current_password` is incorrect, or `password` and `password_confirmation` do not match. |
+
+<Note>
+  This endpoint is separate from the unauthenticated `POST /api/reset-password-pin` flow. Use `reset-password-pin` when the user has forgotten their password and cannot log in.
+</Note>
+
+### curl example
+
+```bash
+curl -X POST https://incidenciassmart.site/api/user/profile/password \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "current_password": "oldSecret123",
+    "password": "newSecret456",
+    "password_confirmation": "newSecret456"
+  }'
+```
+
+---
+
+## POST /api/user/fcm-token
+
+Registers or updates the Firebase Cloud Messaging (FCM) device token for the authenticated user, enabling server-side push notifications. The app calls this endpoint automatically after a successful login or registration if an FCM token is available in `localStorage` under the key `fcm_token_temp`.
+
+### Request
+
+```
+POST https://incidenciassmart.site/api/user/fcm-token
+Authorization: Bearer {token}
+Content-Type: application/json
+```
+
+<ParamField body="fcm_token" type="string" required>
+  The FCM registration token for the current device, obtained from the Firebase SDK. This value changes when the app is reinstalled or the user clears app data.
+</ParamField>
+
+### Response
+
+```json
+{
+  "message": "Token registrado correctamente."
+}
+```
+
+### curl example
+
+```bash
+curl -X POST https://incidenciassmart.site/api/user/fcm-token \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{"fcm_token":"dL8xQ2mT3p:APA91bHq..."}'
+```

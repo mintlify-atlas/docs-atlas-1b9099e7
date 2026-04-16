@@ -1,0 +1,114 @@
+---
+title: "GPS location and interactive map in reports"
+description: "Incidencias Smart uses Capacitor Geolocation and a Leaflet satellite map to capture and let users fine-tune the exact coordinates of every incident report."
+---
+
+Incidencias Smart embeds an interactive satellite map directly inside the report wizard so that the precise location of every incident is captured automatically and can be adjusted by the user. The map is powered by Leaflet with Google Maps satellite tiles and uses the device GPS via the Capacitor Geolocation plugin to place a draggable marker at the citizen's real-world position.
+
+## How the map is initialized
+
+<Steps>
+  <Step title="Page loads and GPS permission is checked">
+    When the user reaches Step 3 of the report wizard, the app first checks whether location permissions have been granted:
+
+    ```typescript
+    const status = await Geolocation.checkPermissions();
+    if (status.location !== 'granted') {
+      await Geolocation.requestPermissions();
+    }
+    ```
+
+    If the user denies permission, a toast notification is shown and the map falls back to default coordinates.
+
+    <Note>
+      On Android, location permissions must be declared in `AndroidManifest.xml`. The app requests the `ACCESS_FINE_LOCATION` permission at runtime on first use.
+    </Note>
+  </Step>
+
+  <Step title="Current GPS position is acquired">
+    After permissions are confirmed, the app requests the device's current position with high accuracy enabled:
+
+    ```typescript
+    const position = await Geolocation.getCurrentPosition({
+      enableHighAccuracy: true
+    });
+    ```
+
+    If the GPS fix fails for any reason, the report coordinates fall back to a default location:
+
+    | Field     | Default value |
+    |-----------|---------------|
+    | Latitude  | `20.5333`     |
+    | Longitude | `-97.4500`    |
+  </Step>
+
+  <Step title="Map is rendered with satellite tiles">
+    A Leaflet map instance is created centered on the acquired coordinates at zoom level **18** (close street level):
+
+    ```typescript
+    this.map = L.map('mapa-leaflet').setView([lat, lng], 18);
+
+    L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      attribution: '© Google Maps'
+    }).addTo(this.map);
+    ```
+
+    The tile layer parameter `lyrs=y` loads the hybrid satellite + labels view from Google Maps, giving users a realistic view of streets and buildings to orient themselves.
+  </Step>
+
+  <Step title="Draggable marker is placed">
+    A draggable Leaflet marker is placed at the GPS coordinates. When the user drags the marker to a new position, the report's `latitud` and `longitud` fields are updated immediately:
+
+    ```typescript
+    this.marker = L.marker([lat, lng], {
+      draggable: true,
+      icon: iconDefault
+    }).addTo(this.map);
+
+    this.marker.on('dragend', (event) => {
+      const pos = event.target.getLatLng();
+      this.reporte.latitud = pos.lat;
+      this.reporte.longitud = pos.lng;
+    });
+    ```
+
+    <Tip>
+      Drag the marker to the exact spot of the incident — for example, to the center of a pothole or the precise corner where a streetlight is broken. The submitted coordinates reflect wherever the marker is when you tap **Send report**.
+    </Tip>
+  </Step>
+
+  <Step title="Re-center button snaps back to GPS">
+    If the user pans the map away, the **Re-center** button re-acquires the current GPS position and animates the map back with a `flyTo` call:
+
+    ```typescript
+    this.map.flyTo([newLat, newLng], 18);
+    this.actualizarMarcador(newLat, newLng);
+    ```
+
+    This is useful when browsing the map to understand the neighborhood before confirming the exact incident spot.
+  </Step>
+</Steps>
+
+## Map configuration reference
+
+| Property      | Value                                    |
+|---------------|------------------------------------------|
+| Map library   | Leaflet 1.9.4                            |
+| Tile source   | Google Maps hybrid satellite (`lyrs=y`)  |
+| Initial zoom  | 18                                       |
+| Max zoom      | 20                                       |
+| GPS plugin    | `@capacitor/geolocation`                 |
+| Accuracy mode | `enableHighAccuracy: true`               |
+| Marker        | Draggable, standard Leaflet icon         |
+| Fallback lat  | 20.5333                                  |
+| Fallback lng  | -97.4500                                 |
+
+<CardGroup cols={2}>
+  <Card title="Incident Reporting" icon="triangle-exclamation" href="/features/incident-reporting">
+    See how the map step fits into the full report wizard.
+  </Card>
+  <Card title="My Reports" icon="list-check" href="/features/my-reports">
+    View submitted reports and their current status.
+  </Card>
+</CardGroup>

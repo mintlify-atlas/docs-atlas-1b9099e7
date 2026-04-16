@@ -1,0 +1,62 @@
+---
+title: "Incidencias Smart: Civic Incident Reporting App"
+description: "Incidencias Smart lets verified Mexican citizens photograph, geolocate, and report urban incidents to local government directly from their smartphone."
+---
+
+Incidencias Smart is a mobile app built for verified residents of participating municipalities who want to report urban problems — potholes, broken streetlights, illegal dumping, and more — directly from their phone. Citizens attach a photo, pin the exact location on an interactive satellite map, and submit the report to local government administrators who triage and resolve each case. The app then keeps you informed with real-time status updates and push notifications.
+
+## How the app works
+
+The citizen journey follows four clear stages from first launch to a resolved report.
+
+<Steps>
+  <Step title="Register your account">
+    Create an account with your full name, email address, CURP (unique population registry code), and a password. You also photograph both sides of your INE (voter ID card) so administrators can verify your identity before granting reporting access.
+  </Step>
+  <Step title="Wait for admin verification">
+    After submitting your documents, your account moves to **pending** status. An administrator reviews your INE photos and CURP. You'll receive a push notification as soon as a decision is made — typically within one business day.
+  </Step>
+  <Step title="Report an incident">
+    Once approved, open the **New Report** tab. Choose a category, write a description, take or upload a photo, and confirm your GPS location on the map. Tap **Send** and the report is submitted to your municipality.
+  </Step>
+  <Step title="Track report status">
+    The **Home** tab lists every report you've submitted. Each card shows the current status — **pending**, **in process**, or **resolved** — updated in real time by administrators as they work through cases.
+  </Step>
+</Steps>
+
+## Account status lifecycle
+
+Your account passes through several statuses between registration and full access.
+
+| Status | Meaning |
+|---|---|
+| `invitado` | Default status immediately after registration. Limited access while documents are under review. |
+| `pending` | Administrator has opened your file and review is in progress. |
+| `approved` | Verification passed. You can now submit incident reports. |
+| `action_required` | Administrator needs you to resubmit clearer photos or correct information. |
+| `rejected` | Documents were found to be invalid. Contact your municipality's office to appeal. |
+
+<Note>
+  Only accounts with `approved` status can submit new incident reports. You can still browse the app and view previously submitted reports while your account is in any other status.
+</Note>
+
+<Info>
+  If your account is rejected, the app displays the administrator's reason before signing you out. Visit your municipal office in person if you believe the decision was made in error.
+</Info>
+
+## Explore the documentation
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Step-by-step walkthrough from installing the app to submitting your first report.
+  </Card>
+  <Card title="Authentication" icon="shield" href="/auth/overview">
+    Learn about email/password sign-in, Google Sign-In, and password recovery.
+  </Card>
+  <Card title="Incident reporting" icon="map-pin" href="/features/incident-reporting">
+    Understand how categories, photo capture, and map geolocation work together.
+  </Card>
+  <Card title="App architecture" icon="sitemap" href="/architecture">
+    Overview of the Ionic + Angular + Capacitor frontend and Laravel backend.
+  </Card>
+</CardGroup>

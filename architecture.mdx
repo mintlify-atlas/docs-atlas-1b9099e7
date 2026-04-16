@@ -1,0 +1,191 @@
+---
+title: "Incidencias Smart app architecture"
+description: "Overview of the Incidencias Smart stack: Ionic 8 + Angular 20 frontend, Capacitor 8 native bridge, Laravel REST API backend, and Firebase Cloud Messaging."
+---
+
+Incidencias Smart is a cross-platform mobile app built with Ionic 8 and Angular 20, packaged for Android using Capacitor 8. The frontend communicates exclusively with a Laravel REST API hosted at `https://incidenciassmart.site/api`. Native device capabilities — camera, GPS, push notifications, and Google Sign-In — are provided by Capacitor plugins. This page describes how each layer fits together.
+
+## System overview
+
+<CardGroup cols={2}>
+  <Card title="Frontend" icon="mobile">
+    Ionic 8 + Angular 20 with standalone components. Built with the Angular CLI and served from the `www/` directory by Capacitor.
+  </Card>
+  <Card title="Native layer" icon="layer-group">
+    Capacitor 8 bridges the web app to Android APIs for camera access, geolocation, push notifications, and Google authentication.
+  </Card>
+  <Card title="Backend API" icon="server">
+    Laravel REST API at `https://incidenciassmart.site/api`. All data — users, incidents, categories — lives here. Auth uses Laravel Sanctum Bearer tokens.
+  </Card>
+  <Card title="Push notifications" icon="bell">
+    Firebase Cloud Messaging via `@capacitor/push-notifications`. The FCM token is registered with the Laravel backend after every sign-in.
+  </Card>
+</CardGroup>
+
+## Frontend
+
+The app is an Angular 20 single-page application rendered inside an Ionic 8 shell. All pages use Angular's standalone component pattern — no NgModules are required per page. The Angular router uses lazy loading for every route.
+
+### Routing structure
+
+```typescript
+// src/app/app-routing.module.ts
+const routes: Routes = [
+  { path: '',           redirectTo: 'login', pathMatch: 'full' },
+  { path: 'login',      loadComponent: () => import('./pages/login/login.page') },
+  { path: 'register',   loadComponent: () => import('./pages/register/register.page') },
+  {
+    path: 'tabs',
+    loadComponent: () => import('./pages/tabs/tabs.page'),
+    children: [
+      { path: 'home',          loadComponent: () => import('./home/home.page') },
+      { path: 'nuevo-reporte', loadComponent: () => import('./pages/nuevo-reporte/nuevo-reporte.page') },
+      { path: 'perfil',        loadComponent: () => import('./pages/perfil/perfil.page') },
+      { path: '',              redirectTo: '/tabs/home', pathMatch: 'full' }
+    ]
+  }
+];
+```
+
+All authenticated screens live under the `/tabs` route, which renders the bottom tab bar. Unauthenticated users land on `/login` (the default redirect from `/`).
+
+## Authentication
+
+Authentication is handled by Laravel Sanctum. After a successful login or registration, the API returns a Bearer token that the app stores in `localStorage` under the key `token_seguridad`. Every authenticated API request attaches this token in the `Authorization` header.
+
+```typescript
+// Pattern used throughout the services
+const token = localStorage.getItem('token_seguridad');
+const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
+```
+
+The app also stores the serialised user object under the key `usuario` for quick access without a network round-trip. On every tab entry, `AuthService.verificarEstatus()` calls `GET /api/user` to sync the latest account status from the server — this is how account approval or rejection is reflected in the UI without requiring a manual refresh.
+
+Signing out calls `POST /api/logout`, then clears `localStorage` entirely and navigates back to `/login`.
+
+<Note>
+  Google Sign-In uses `@codetrix-studio/capacitor-google-auth`. After the native Google OAuth flow completes, the resulting Google credential is sent to `POST /api/login-google` on the Laravel backend, which issues a Sanctum token in exchange. The same token storage and header pattern applies.
+</Note>
+
+## Backend API
+
+The Laravel API is the single source of truth for all application data.
+
+```
+Base URL: https://incidenciassmart.site/api
+```
+
+Key endpoint groups:
+
+| Group | Prefix | Description |
+|---|---|---|
+| Auth | `/register`, `/login`, `/logout` | Account creation and session management |
+| Google auth | `/login-google` | Exchange a Google credential for a Sanctum token |
+| Password recovery | `/forgot-password`, `/reset-password-pin` | PIN-based password reset flow |
+| User | `/user`, `/user/profile/password`, `/user/fcm-token` | Profile, password change, FCM token registration |
+| Incidents | `/incidencias` | Create and fetch incident reports |
+| Categories | `/categorias` | Read-only list of incident categories |
+| Verification | `/verificar-cuenta` | Re-submit INE photos for accounts in `action_required` status |
+
+## Native capabilities
+
+Capacitor 8 provides a native Android wrapper (`@capacitor/android`) that hosts the web app in a WebView and exposes device APIs through a plugin bridge.
+
+<Tabs>
+  <Tab title="Camera">
+    `@capacitor/camera` handles photo capture and gallery selection. The registration form uses it to photograph both sides of the INE ID card. The new-report form uses it for incident evidence photos.
+
+    After capture, images from the new-report form are compressed with `ngx-image-compress` (50% quality, 60% scale) before being sent to the API as a Base64 data URL.
+
+    ```typescript
+    const image = await Camera.getPhoto({
+      quality: 100,
+      resultType: CameraResultType.DataUrl,
+      source: fuente, // CameraSource.Camera or CameraSource.Photos
+      correctOrientation: true
+    });
+    const compressed = await imageCompress.compressFile(image.dataUrl, -1, 50, 60);
+    ```
+  </Tab>
+  <Tab title="Geolocation">
+    `@capacitor/geolocation` locates the user when the map view is initialised. The app requests permissions at runtime before calling `getCurrentPosition`. If permissions are denied or GPS is unavailable, the map falls back to a default coordinate (`20.5333, -97.4500`).
+
+    The Leaflet map marker is draggable, so the citizen can adjust the pin to the precise incident location even when GPS accuracy is limited.
+  </Tab>
+  <Tab title="Push notifications">
+    `@capacitor/push-notifications` registers the device with Firebase Cloud Messaging and obtains an FCM token. The token is temporarily stored in `localStorage` as `fcm_token_temp` until the user signs in, at which point `AuthService` sends it to `POST /api/user/fcm-token` so Laravel can target push notifications to the specific device.
+  </Tab>
+  <Tab title="Google auth">
+    `@codetrix-studio/capacitor-google-auth` wraps the native Google Sign-In SDK. The Capacitor config registers the OAuth client ID:
+
+    ```typescript
+    // capacitor.config.ts
+    plugins: {
+      GoogleAuth: {
+        scopes: ['profile', 'email'],
+        serverClientId: '861526039202-lmnbd8qv2khvm6q1mht7fnntpfs2ab5o.apps.googleusercontent.com',
+        forceCodeForRefreshToken: true,
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Map and geolocation
+
+The interactive map is powered by **Leaflet 1.9** (`leaflet`) with **Google Maps satellite tiles** as the tile layer. This gives citizens a photorealistic view of their surroundings when pinning an incident.
+
+```typescript
+L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+  maxZoom: 20,
+  attribution: '© Google Maps'
+}).addTo(this.map);
+```
+
+The map initialises at zoom level 18 (street-level detail). The draggable marker updates `reporte.latitud` and `reporte.longitud` on every drag-end event, which are the values submitted to the API.
+
+## Firebase
+
+Firebase is used exclusively for push notifications. The Angular Fire SDK (`@angular/fire` + `firebase`) initialises the Firebase app with the project credentials from `environment.ts`. No Firestore or Realtime Database is used — all data persistence goes through the Laravel API.
+
+## Key dependencies
+
+<Accordion title="Runtime dependencies">
+
+| Package | Version | Purpose |
+|---|---|---|
+| `@ionic/angular` | ^8.0.0 | UI component library and mobile shell |
+| `@angular/core` | ^20.0.0 | Frontend framework |
+| `@capacitor/core` | ^8.1.0 | Native bridge runtime |
+| `@capacitor/android` | ^8.3.0 | Android platform target |
+| `@capacitor/camera` | ^8.0.0 | Photo capture and gallery access |
+| `@capacitor/geolocation` | ^8.1.0 | GPS and location permissions |
+| `@capacitor/push-notifications` | ^8.0.3 | Firebase Cloud Messaging integration |
+| `@codetrix-studio/capacitor-google-auth` | ^3.4.0-rc.4 | Native Google Sign-In |
+| `leaflet` | ^1.9.4 | Interactive map rendering |
+| `ngx-image-compress` | ^18.1.7 | Client-side image compression |
+| `@angular/fire` | ^20.0.1 | Firebase SDK for Angular |
+| `firebase` | ^12.10.0 | Firebase core SDK |
+| `rxjs` | ~7.8.0 | Reactive streams for HTTP and events |
+
+</Accordion>
+
+## Capacitor app config
+
+```typescript
+// capacitor.config.ts
+const config: CapacitorConfig = {
+  appId: 'com.incidenciassmart.app',
+  appName: 'Incidencias Smart',
+  webDir: 'www',
+  plugins: {
+    GoogleAuth: {
+      scopes: ['profile', 'email'],
+      serverClientId: '861526039202-lmnbd8qv2khvm6q1mht7fnntpfs2ab5o.apps.googleusercontent.com',
+      forceCodeForRefreshToken: true,
+    },
+  },
+};
+```
+
+The `webDir` value (`www`) is the output folder of `ng build`. Running `npx cap sync` after a build copies the compiled web assets into the Android project so Capacitor can serve them from the native WebView.

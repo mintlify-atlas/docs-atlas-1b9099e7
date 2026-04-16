@@ -1,0 +1,125 @@
+---
+title: 'Build and deploy Incidencias Smart for Android'
+description: 'Step-by-step guide to building the Incidencias Smart Android APK or AAB using Ionic, Angular, and Capacitor 8.'
+---
+
+Incidencias Smart targets Android via Capacitor 8, which wraps the compiled Angular web app in a native Android project. The workflow compiles the Angular app first, syncs the output into the native Android project, and then uses Android Studio to produce the final APK or AAB. This page walks through each step a developer needs to perform before distributing or testing the app on a device.
+
+## npm scripts
+
+The `package.json` defines the following scripts:
+
+| Script | Command | Purpose |
+|---|---|---|
+| `start` | `ng serve` | Local browser dev server |
+| `build` | `ng build` | Compile Angular app to `www/` |
+| `watch` | `ng build --watch --configuration development` | Incremental rebuild on file changes |
+| `test` | `ng test` | Run unit tests via Karma |
+| `lint` | `ng lint` | Run ESLint |
+
+## Build steps
+
+<Steps>
+  <Step title="Install dependencies">
+    Run `npm install` at the project root to install all JavaScript dependencies, including `@capacitor/cli` which provides the `npx cap` command.
+
+    ```bash
+    npm install
+    ```
+  </Step>
+
+  <Step title="Build the Angular app">
+    Compile the Angular app. For a release build, add `--configuration=production` so Angular uses `environment.prod.ts` and applies full optimisations.
+
+    ```bash
+    # Development build
+    npm run build
+
+    # Production build
+    ng build --configuration=production
+    ```
+
+    The output is written to `www/`. This is the `webDir` configured in `capacitor.config.ts`.
+  </Step>
+
+  <Step title="Sync Capacitor">
+    Copy the `www/` output into the Android native project and update any changed Capacitor plugin configuration.
+
+    ```bash
+    npx cap sync android
+    ```
+
+    <Note>
+      Run `npx cap sync android` every time you change native plugins (add, remove, or update a `@capacitor/*` package) or after every Angular build before opening Android Studio.
+    </Note>
+  </Step>
+
+  <Step title="Open in Android Studio">
+    Launch Android Studio and open the `android/` project.
+
+    ```bash
+    npx cap open android
+    ```
+
+    Android Studio will index the project and download any missing Gradle dependencies automatically. Wait for the sync to complete before proceeding.
+  </Step>
+
+  <Step title="Build the APK or AAB">
+    In Android Studio:
+
+    - For a debug APK: **Build → Build Bundle(s) / APK(s) → Build APK(s)**
+    - For a release AAB (required for Google Play): **Build → Generate Signed Bundle / APK**
+
+    For a release build you will need a keystore file. Follow the [Android Studio signing guide](https://developer.android.com/studio/publish/app-signing) if you do not yet have one.
+  </Step>
+</Steps>
+
+## Capacitor configuration reference
+
+```typescript capacitor.config.ts
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.incidenciassmart.app',
+  appName: 'Incidencias Smart',
+  webDir: 'www',
+  plugins: {
+    GoogleAuth: {
+      scopes: ['profile', 'email'],
+      serverClientId: '861526039202-lmnbd8qv2khvm6q1mht7fnntpfs2ab5o.apps.googleusercontent.com',
+      forceCodeForRefreshToken: true,
+    },
+  },
+};
+
+export default config;
+```
+
+- `appId`: Android package name (`com.incidenciassmart.app`). Must match the value in `google-services.json` and the Firebase console.
+- `webDir`: Points to `www`, where Angular writes compiled output.
+
+## Android permissions
+
+The following permissions are declared in `android/app/src/main/AndroidManifest.xml`. Capacitor plugins add most of these automatically when you run `npx cap sync`.
+
+| Permission | Required by |
+|---|---|
+| `INTERNET` | All API and Firebase network calls |
+| `ACCESS_COARSE_LOCATION` | `@capacitor/geolocation` — approximate GPS |
+| `ACCESS_FINE_LOCATION` | `@capacitor/geolocation` — precise GPS |
+| Camera (runtime) | `@capacitor/camera` — photo capture for incident reports |
+| POST_NOTIFICATIONS (runtime, Android 13+) | `@capacitor/push-notifications` — FCM alerts |
+
+Camera and notification permissions are requested at runtime by the respective Capacitor plugins and do not need to be added manually to the manifest.
+
+## Live reload during development
+
+<Tip>
+  Use `ionic capacitor run android` for live reload while developing. This command builds the app, syncs Capacitor, deploys to a connected device or emulator, and hot-reloads on file changes without requiring a full rebuild.
+
+  ```bash
+  ionic capacitor run android --livereload --external
+  ```
+
+  The `--external` flag makes the dev server bind to your machine's IP so the Android device can reach it over the local network.
+</Tip>

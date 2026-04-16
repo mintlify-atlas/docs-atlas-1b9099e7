@@ -1,0 +1,82 @@
+---
+title: "Submit an incident report with photo evidence"
+description: "Walk through the three-step wizard in Incidencias Smart to categorize an incident, attach a compressed photo, and confirm the GPS location before submission."
+---
+
+Incidencias Smart guides approved citizens through a structured three-step wizard to create a new incident report. Each step is presented sequentially — you move forward with a "Next" button and can go back at any time — ensuring that every report contains a valid category, descriptive text, a photo of the problem, and a precise map location before it is sent to local government.
+
+<Warning>
+  Only users with an **approved** account status can submit incident reports. If your account is still pending or requires corrections, complete the verification process in your profile first.
+</Warning>
+
+## The three-step wizard
+
+<Steps>
+  <Step title="Step 1 — Category and description">
+    On the first step, choose the type of incident from the category list and write a brief description of the problem.
+
+    Categories are loaded from the backend when the page opens:
+
+    ```
+    GET /api/categorias
+    ```
+
+    The response populates the selector. Select one category and type your description before tapping **Next**.
+  </Step>
+
+  <Step title="Step 2 — Photo evidence">
+    On the second step, attach a photo that shows the incident. Tap the camera button to open the action sheet, then choose one of two sources:
+
+    - **Take a photo now** — opens the device camera directly.
+    - **Upload from gallery** — opens the photo library.
+
+    After the image is captured or selected, it is automatically compressed before being stored in memory.
+
+    <Note>
+      Photos are compressed to approximately **50% quality** and **60% of the original size** using `ngx-image-compress` before upload. This reduces bandwidth usage without losing enough detail to identify the incident.
+    </Note>
+
+    The compressed image is stored as a base64 data URL and previewed on screen. You can delete it and retake the photo if needed.
+  </Step>
+
+  <Step title="Step 3 — Confirm location on the map">
+    On the third step, an interactive map loads automatically and places a draggable marker at your current GPS position. Verify that the marker is on the exact location of the incident.
+
+    - If the marker is slightly off, **drag it** to the precise spot.
+    - Tap the **Re-center** button to re-acquire your GPS position and animate the map back to it with a smooth `flyTo` transition.
+
+    The latitude and longitude displayed are the coordinates that will be sent with the report.
+  </Step>
+</Steps>
+
+## Submitting the report
+
+Once all three steps are complete, tap **Send report**. The app performs a final validation — category, description, and photo must all be present — and then posts the report to the backend:
+
+```
+POST /api/incidencias
+Authorization: Bearer <token>
+```
+
+**Request body:**
+
+```json
+{
+  "categoria_id": 3,
+  "descripcion": "Bache profundo en la esquina de las calles Reforma y Juárez",
+  "latitud": 20.5341,
+  "longitud": -97.4492,
+  "imagen": "data:image/jpeg;base64,/9j/4AAQ..."
+}
+```
+
+A loading spinner labeled "Uploading evidence and creating report…" is shown while the request is in flight. On success, the app shows a confirmation toast and navigates back to the home screen. If the server returns an error, a danger toast is shown and you can retry without losing the report data.
+
+<CardGroup cols={2}>
+  <Card title="Account Verification" icon="shield-halved" href="/features/account-verification">
+    Learn how to get your account approved so you can submit reports.
+  </Card>
+  <Card title="GPS and Map" icon="location-dot" href="/features/map-geolocation">
+    Understand how the location step works in detail.
+  </Card>
+</CardGroup>

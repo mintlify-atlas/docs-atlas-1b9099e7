@@ -1,0 +1,195 @@
+---
+title: "Incident reports API endpoints reference"
+description: "Full reference for Incidencias Smart incident endpoints: fetch categories, submit a geolocated photo report, and list your submitted reports."
+---
+
+The Incidencias Smart incident endpoints allow users to browse report categories, submit a new geolocated incident with photographic evidence, and retrieve a list of their own past reports. Report submission requires the user account to have `approved` status; users in other statuses can browse the app but cannot create reports.
+
+---
+
+## GET /api/categorias
+
+Returns the list of incident categories available for classification. This endpoint does not require authentication and is called as soon as the new-report screen loads.
+
+### Request
+
+```
+GET https://incidenciassmart.site/api/categorias
+```
+
+No headers or body required.
+
+### Response
+
+An array of category objects:
+
+```json
+[
+  { "id": 1, "name": "Alumbrado público" },
+  { "id": 2, "name": "Baches y pavimento" },
+  { "id": 3, "name": "Basura y residuos" }
+]
+```
+
+<ResponseField name="id" type="number">
+  Unique category identifier. Use this value as `categoria_id` when submitting a report.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Human-readable category label displayed in the app's selection list.
+</ResponseField>
+
+### curl example
+
+```bash
+curl https://incidenciassmart.site/api/categorias
+```
+
+---
+
+## POST /api/incidencias
+
+Submits a new incident report with a description, GPS coordinates, and a base64-encoded photo. The photo is captured or selected by the user on-device and compressed to approximately 50% JPEG quality before encoding.
+
+<Warning>
+  This endpoint requires the authenticated user to have `status: "approved"`. The app checks this status before allowing the user to submit. Requests from users with other statuses will be rejected by the server.
+</Warning>
+
+### Request
+
+```
+POST https://incidenciassmart.site/api/incidencias
+Authorization: Bearer {token}
+Content-Type: application/json
+```
+
+<ParamField body="categoria_id" type="number" required>
+  ID of the selected category from `GET /api/categorias`.
+</ParamField>
+
+<ParamField body="descripcion" type="string" required>
+  User-provided text describing the incident.
+</ParamField>
+
+<ParamField body="latitud" type="number" required>
+  Latitude of the incident location in decimal degrees, obtained from the device GPS or adjusted by dragging the map marker.
+</ParamField>
+
+<ParamField body="longitud" type="number" required>
+  Longitude of the incident location in decimal degrees.
+</ParamField>
+
+<ParamField body="imagen" type="string" required>
+  Base64-encoded data URL of the incident photo. The app compresses the image to ~50% quality using `ngx-image-compress` before encoding. The value starts with `data:image/jpeg;base64,...`.
+</ParamField>
+
+### Request example
+
+```json
+{
+  "categoria_id": 2,
+  "descripcion": "Bache profundo en la calle 5 de Mayo frente al número 23.",
+  "latitud": 20.5355,
+  "longitud": -97.4512,
+  "imagen": "data:image/jpeg;base64,/9j/4AAQSkZJRgAB..."
+}
+```
+
+### Response
+
+```json
+{
+  "message": "Reporte creado exitosamente."
+}
+```
+
+### curl example
+
+```bash
+curl -X POST https://incidenciassmart.site/api/incidencias \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "categoria_id": 2,
+    "descripcion": "Bache profundo en la calle 5 de Mayo.",
+    "latitud": 20.5355,
+    "longitud": -97.4512,
+    "imagen": "data:image/jpeg;base64,/9j/4AAQSkZJRgAB..."
+  }'
+```
+
+<Note>
+  The `imagen` field is a full data URL, not a raw base64 string. Ensure the value includes the `data:image/jpeg;base64,` prefix.
+</Note>
+
+---
+
+## GET /api/mis-reportes
+
+Returns all incident reports submitted by the authenticated user, ordered by most recent first.
+
+### Request
+
+```
+GET https://incidenciassmart.site/api/mis-reportes
+Authorization: Bearer {token}
+```
+
+No body required.
+
+### Response
+
+An array of report objects:
+
+```json
+[
+  {
+    "id": 101,
+    "categoria_id": 2,
+    "descripcion": "Bache profundo en la calle 5 de Mayo.",
+    "latitud": 20.5355,
+    "longitud": -97.4512,
+    "estado": "en proceso",
+    "created_at": "2026-04-10T14:32:00.000000Z"
+  }
+]
+```
+
+<ResponseField name="id" type="number">
+  Unique report identifier.
+</ResponseField>
+
+<ResponseField name="categoria_id" type="number">
+  ID of the category the report was filed under.
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  The description text provided by the user at submission time.
+</ResponseField>
+
+<ResponseField name="latitud" type="number">
+  Latitude of the reported incident.
+</ResponseField>
+
+<ResponseField name="longitud" type="number">
+  Longitude of the reported incident.
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Current processing status of the report. One of:
+
+  - `pendiente` — received, not yet reviewed.
+  - `en proceso` — being handled by municipal staff.
+  - `resuelto` — issue has been resolved.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp of when the report was submitted.
+</ResponseField>
+
+### curl example
+
+```bash
+curl https://incidenciassmart.site/api/mis-reportes \
+  -H "Authorization: Bearer {token}"
+```

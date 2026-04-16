@@ -1,0 +1,142 @@
+---
+title: 'Configure environment variables and API settings'
+description: 'How to configure the API URL, Firebase credentials, and Capacitor settings for Incidencias Smart in development and production builds.'
+---
+
+Incidencias Smart reads runtime configuration from two files: `src/environments/environment.ts` for development builds and `src/environments/environment.prod.ts` for production builds. The Angular CLI swaps the file automatically when you run `ng build --configuration=production`. This page explains every field and how to adapt the configuration for your own deployment.
+
+<Warning>
+  Never commit real Firebase API keys or OAuth client IDs to a public repository. The values shown below are from the source project and are included for reference only. Rotate any keys that are accidentally exposed.
+</Warning>
+
+## Environment files
+
+The two files share the same shape. The only structural difference is the `production` flag and the field values you supply for each environment.
+
+<CodeGroup>
+
+```typescript environment.ts (development)
+// src/environments/environment.ts
+// ng build replaces this file with environment.prod.ts for production builds.
+export const environment = {
+  production: false,
+  apiUrl: 'https://incidenciassmart.site/api',
+  firebase: {
+    apiKey: "AIzaSyBdnbmieMbw25bR0FxsrdL8mXRW80w-nzE",
+    authDomain: "conexionfirebase-2b4a9.firebaseapp.com",
+    projectId: "conexionfirebase-2b4a9",
+    storageBucket: "conexionfirebase-2b4a9.firebasestorage.app",
+    messagingSenderId: "861526039202",
+    appId: "1:861526039202:web:85968a55199ce8f779d5fb",
+    measurementId: "G-K0ZE680ZE2"
+  }
+};
+```
+
+```typescript environment.prod.ts (production)
+// src/environments/environment.prod.ts
+export const environment = {
+  production: true,
+  apiUrl: 'https://incidenciassmart.site/api',
+  firebase: {
+    apiKey: "AIzaSyBdnbmieMbw25bR0FxsrdL8mXRW80w-nzE",
+    authDomain: "conexionfirebase-2b4a9.firebaseapp.com",
+    projectId: "conexionfirebase-2b4a9",
+    storageBucket: "conexionfirebase-2b4a9.firebasestorage.app",
+    messagingSenderId: "861526039202",
+    appId: "1:861526039202:web:85968a55199ce8f779d5fb",
+    measurementId: "G-K0ZE680ZE2"
+  }
+};
+```
+
+</CodeGroup>
+
+## Field reference
+
+### `production`
+
+| Value | Used by |
+|---|---|
+| `false` | `ng serve`, `ng build` (default) |
+| `true` | `ng build --configuration=production` |
+
+When `production` is `true`, Angular enables Ahead-of-Time compilation, tree-shaking, and other optimisations. The app itself uses this flag to conditionally enable debug tooling.
+
+### `apiUrl`
+
+The base URL for the Laravel backend REST API. Every HTTP call in the app is prefixed with this value. The URL must end with `/api`.
+
+```
+https://incidenciassmart.site/api
+```
+
+If you run the backend locally, change this to your local address:
+
+```typescript
+apiUrl: 'http://localhost:8000/api',
+```
+
+### Firebase fields
+
+These values come from the Firebase console under **Project settings → Your apps → Web app → SDK setup and configuration**.
+
+| Field | Description |
+|---|---|
+| `apiKey` | Identifies your Firebase project to the Google APIs. |
+| `authDomain` | OAuth redirect domain for Firebase Authentication flows. |
+| `projectId` | Unique identifier for your Firebase project (`conexionfirebase-2b4a9`). |
+| `storageBucket` | Firebase Storage bucket URL (not used by the app directly, but required by the SDK). |
+| `messagingSenderId` | Sender ID used by Firebase Cloud Messaging to route push notifications. |
+| `appId` | Identifies the specific web app within the Firebase project. |
+| `measurementId` | Google Analytics measurement ID. Remove this field if you do not use Analytics. |
+
+## Capacitor configuration
+
+`capacitor.config.ts` at the project root configures the native bridge and Capacitor plugins.
+
+```typescript capacitor.config.ts
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.incidenciassmart.app',
+  appName: 'Incidencias Smart',
+  webDir: 'www',
+  plugins: {
+    GoogleAuth: {
+      scopes: ['profile', 'email'],
+      serverClientId: '861526039202-lmnbd8qv2khvm6q1mht7fnntpfs2ab5o.apps.googleusercontent.com',
+      forceCodeForRefreshToken: true,
+    },
+  },
+};
+
+export default config;
+```
+
+### Capacitor fields
+
+| Field | Value | Description |
+|---|---|---|
+| `appId` | `com.incidenciassmart.app` | Android package name. Must match the value registered in the Firebase console and Google Cloud OAuth client. |
+| `appName` | `Incidencias Smart` | Display name on the device home screen. |
+| `webDir` | `www` | Output directory that Angular writes to during `ng build`. Capacitor copies this into the native project. |
+| `GoogleAuth.scopes` | `['profile', 'email']` | OAuth scopes requested during Google Sign-In. |
+| `GoogleAuth.serverClientId` | OAuth web client ID | The OAuth 2.0 **web** client ID from Google Cloud Console. This is different from the Android client ID in `google-services.json`. |
+| `GoogleAuth.forceCodeForRefreshToken` | `true` | Forces the plugin to return an authorization code so the backend can exchange it for a refresh token. |
+
+## Development vs. production build
+
+<Tip>
+  Run `ng build --configuration=production` (or `npm run build -- --configuration=production`) to produce a production-optimised bundle. Angular replaces `environment.ts` with `environment.prod.ts` automatically based on the `fileReplacements` setting in `angular.json`.
+</Tip>
+
+```bash
+# Development build (uses environment.ts)
+npm run build
+
+# Production build (uses environment.prod.ts)
+ng build --configuration=production
+```
+
+After either build, the compiled output lands in `www/`. Run `npx cap sync android` to copy it into the Android native project before opening Android Studio.

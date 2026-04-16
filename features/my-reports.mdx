@@ -1,0 +1,80 @@
+---
+title: "View and filter your submitted incident reports"
+description: "The Incidencias Smart home dashboard lists all your reports with live status badges, three filter tabs, pull-to-refresh, and a detail modal for each incident."
+---
+
+The home screen of Incidencias Smart is your personal dashboard for tracking every incident report you have ever submitted. It loads your reports from the backend each time you open the screen, calculates count badges for each filter tab, and color-codes every report according to its current status so you can see at a glance which issues are still open and which have been resolved.
+
+<Note>
+  Reports are fetched fresh from the server every time the home screen becomes active (`ionViewWillEnter`). You do not need to manually refresh to see updated statuses after re-opening the app.
+</Note>
+
+## Filter tabs
+
+Three tabs at the top of the screen let you narrow the list:
+
+| Tab key      | Label     | What it shows                                    |
+|--------------|-----------|--------------------------------------------------|
+| `todos`      | All       | Every report you have submitted                  |
+| `activos`    | Active    | Reports where `estado` is **not** `resuelto`     |
+| `resueltos`  | Resolved  | Reports where `estado` equals `resuelto`         |
+
+Each tab shows a count badge that updates whenever reports are loaded:
+
+```typescript
+this.conteos.todos     = res.length;
+this.conteos.activos   = res.filter(r => r.estado !== 'resuelto').length;
+this.conteos.resueltos = res.filter(r => r.estado === 'resuelto').length;
+```
+
+## Status color coding
+
+Every report card displays a colored chip that maps to the Ionic color palette:
+
+| Status value  | Ionic color | Visual color |
+|---------------|-------------|--------------|
+| `pendiente`   | `danger`    | Red          |
+| `en proceso`  | `warning`   | Yellow       |
+| `resuelto`    | `success`   | Green        |
+| *(other)*     | `medium`    | Grey         |
+
+The color is resolved by `getColorEstado()` at render time, so the chip always reflects the latest value returned from the API.
+
+## Loading data
+
+Reports are fetched from the authenticated endpoint:
+
+```
+GET /api/mis-reportes
+Authorization: Bearer <token>
+```
+
+The token is read from `localStorage` under the key `token_seguridad`. The response is an array of report objects that is stored in `misReportes` and then filtered into `reportesFiltrados` based on the active tab.
+
+## Pull-to-refresh
+
+Pull down on the report list to trigger a silent background refresh. The spinner appears only if the list is currently empty:
+
+```typescript
+cargarReportes(event?: any) {
+  if (!event && this.misReportes.length === 0) {
+    this.cargando = true;
+  }
+  // ... fetches reports, then calls event.target.complete()
+}
+```
+
+This avoids a full loading screen when the list already has data and you just want to check for updates.
+
+## Report detail modal
+
+Tap any report card to open a detail modal with the full incident information. The modal is closed by tapping the backdrop or a close button, which clears `reporteSeleccionado` after a 300 ms animation delay.
+
+<CardGroup cols={2}>
+  <Card title="Submit a Report" icon="triangle-exclamation" href="/features/incident-reporting">
+    Learn how to create a new incident report using the three-step wizard.
+  </Card>
+  <Card title="Push Notifications" icon="bell" href="/features/push-notifications">
+    Get notified automatically when a report status changes.
+  </Card>
+</CardGroup>

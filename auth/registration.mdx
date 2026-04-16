@@ -1,0 +1,132 @@
+---
+title: "Create a citizen account in Incidencias Smart"
+description: "Register as a verified citizen in Incidencias Smart by providing your name, email, CURP, and both sides of your INE voter ID card."
+---
+
+Incidencias Smart requires citizens to register with their full name, email address, CURP, and photos of both sides of their INE (Instituto Nacional Electoral voter ID card). This page documents every registration field, the photo capture process, and what happens to the account after submission.
+
+## Registration flow
+
+<Steps>
+  <Step title="Fill in your personal details">
+    Enter your full name, email address, CURP, and choose a password. The CURP field is automatically uppercased before submission.
+  </Step>
+  <Step title="Photograph your INE">
+    Capture the front and back of your INE voter ID card. An action sheet lets you choose between the device camera or your photo gallery.
+  </Step>
+  <Step title="Submit the form">
+    The app validates all fields locally, then sends a `multipart/form-data` POST request to `POST /api/register`.
+  </Step>
+  <Step title="Account created — pending review">
+    On success, the API returns a Bearer token and a user object. The account is created with `invitado` status. You can explore the app immediately while your documents are reviewed by an admin.
+  </Step>
+</Steps>
+
+## Form fields
+
+<ParamField body="name" type="string" required>
+  Citizen's full name as it appears on official identification.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Valid email address. Must be unique in the system.
+</ParamField>
+
+<ParamField body="curp" type="string" required>
+  18-character Mexican CURP (Clave Única de Registro de Población). The app calls `.toUpperCase()` before appending to the form data, so lowercase input is accepted.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Account password.
+</ParamField>
+
+<ParamField body="password_confirmation" type="string" required>
+  Must match `password` exactly. Validated client-side before the request is sent.
+</ParamField>
+
+<ParamField body="ine_frente" type="file" required>
+  JPEG image of the **front** of the INE voter ID. Captured via `@capacitor/camera` at 70% quality and sent as `frente.jpg`.
+</ParamField>
+
+<ParamField body="ine_reverso" type="file" required>
+  JPEG image of the **back** of the INE voter ID. Captured via `@capacitor/camera` at 70% quality and sent as `reverso.jpg`.
+</ParamField>
+
+<Note>
+The CURP must be at least 18 characters. Registration is blocked client-side if the CURP field is shorter. A standard CURP is exactly 18 alphanumeric characters.
+</Note>
+
+## Photo capture
+
+The app uses `@capacitor/camera` to capture INE photos. When the user taps either photo button, an Ionic `ActionSheet` presents two options:
+
+```typescript
+// register.page.ts — camera action sheet
+const actionSheet = await this.actionSheetCtrl.create({
+  header: '¿De dónde quieres obtener la foto?',
+  buttons: [
+    {
+      text: 'Tomar foto con la cámara',
+      handler: () => { this.ejecutarCamara(tipo, CameraSource.Camera); }
+    },
+    {
+      text: 'Elegir de la galería',
+      handler: () => { this.ejecutarCamara(tipo, CameraSource.Photos); }
+    }
+  ]
+});
+```
+
+The image is retrieved as a URI (`CameraResultType.Uri`), fetched as a `Blob`, and then appended to the `FormData` object before submission.
+
+## API call
+
+```bash
+POST https://incidenciassmart.site/api/register
+Content-Type: multipart/form-data
+```
+
+```typescript
+// register.page.ts — FormData construction
+const formData = new FormData();
+formData.append('name', this.datos.name);
+formData.append('email', this.datos.email);
+formData.append('curp', this.datos.curp.toUpperCase());
+formData.append('password', this.datos.password);
+formData.append('password_confirmation', this.datos.password_confirmation);
+formData.append('ine_frente', this.blobFrente, 'frente.jpg');
+formData.append('ine_reverso', this.blobReverso, 'reverso.jpg');
+```
+
+**Success response (201):**
+
+```json
+{
+  "access_token": "1|abc123...",
+  "user": {
+    "id": 42,
+    "name": "Juan Pérez García",
+    "email": "juan@example.com",
+    "curp": "PEGJ900101HDFRNN09",
+    "status": "invitado"
+  }
+}
+```
+
+After a successful response, the app stores `token_seguridad`, `usuario`, and `login_method: 'normal'` in `localStorage` and navigates to `/tabs/home`.
+
+## Account status after registration
+
+New accounts are created with the status `invitado`. Citizens can browse the app, but features that require verified status (such as reporting incidents) are restricted until an admin approves the account.
+
+| Status | Meaning |
+|---|---|
+| `invitado` | Registered, documents pending admin review |
+| `pending` | Documents submitted, under active review |
+| `ciudadano` | Verified and fully approved |
+| `action_required` | Admin requested corrections to submitted documents |
+| `rejected` | Account rejected (triggers 403 on next login) |
+
+<Warning>
+If the email or CURP you provide is already registered in the system, the API returns a validation error. The app shows a specific message: **"Este correo electrónico ya está registrado"** or **"Esta CURP ya se encuentra en nuestro sistema"**. Each citizen must use a unique email and CURP.
+</Warning>

@@ -1,0 +1,100 @@
+---
+title: "Push notifications for report status updates"
+description: "Incidencias Smart uses Firebase Cloud Messaging to notify citizens when report status changes or account verification is approved or rejected on Android."
+---
+
+Incidencias Smart sends push notifications through Firebase Cloud Messaging (FCM) so that citizens are informed immediately when something changes — a report moves from pending to in-process, gets resolved, or an account verification is approved or rejected. This page explains how the FCM token is registered after login and what events trigger a notification.
+
+<Note>
+  Push notifications require the app to be **installed natively on an Android device**. Web browser notifications are not supported. The `@capacitor/push-notifications` plugin only works in native Capacitor builds.
+</Note>
+
+## What triggers a notification
+
+Notifications are sent by the backend when any of the following events occur:
+
+| Event                          | Description                                              |
+|-------------------------------|----------------------------------------------------------|
+| Report status → `en proceso`  | An administrator has started working on your report.    |
+| Report status → `resuelto`    | Your reported incident has been resolved.               |
+| Account → `approved`          | Your identity documents were accepted.                  |
+| Account → `rejected`          | Your account was rejected (includes the rejection reason). |
+
+## Token registration flow
+
+<Steps>
+  <Step title="App launches and FCM token is captured">
+    On first launch, the `@capacitor/push-notifications` plugin registers the device with Firebase and receives an FCM token. The app stores this token temporarily in `localStorage` under the key `fcm_token_temp`:
+
+    ```typescript
+    // Stored before the user has logged in
+    localStorage.setItem('fcm_token_temp', fcmToken);
+    ```
+
+    The token is stored temporarily because the user may not be logged in yet, so there is no authenticated session to send it to the backend.
+
+    <Tip>
+      Make sure to **allow notification permissions** when the app prompts you on first launch. If you deny permissions, you will not receive any push notifications.
+    </Tip>
+  </Step>
+
+  <Step title="User logs in">
+    When the user completes login (standard email/password, Google, or after registration), the `guardarSesion()` function in `AuthService` runs automatically via an RxJS `tap` operator:
+
+    ```typescript
+    login(credenciales: any) {
+      return this.http.post(`${this.apiUrl}/login`, credenciales).pipe(
+        tap((res: any) => this.guardarSesion(res)),
+        // ...
+      );
+    }
+    ```
+
+    This same `tap` is applied to all three authentication methods: `login`, `register`, and `loginGoogleBackend`.
+  </Step>
+
+  <Step title="FCM token is sent to the backend">
+    Inside `guardarSesion()`, after saving the session token and user data, the app checks for the temporary FCM token and sends it to the backend if present:
+
+    ```typescript
+    private guardarSesion(res: any) {
+      if (res.access_token) {
+        localStorage.setItem('token_seguridad', res.access_token);
+        localStorage.setItem('usuario', JSON.stringify(res.user));
+
+        const fcmToken = localStorage.getItem('fcm_token_temp');
+        if (fcmToken) {
+          this.saveFcmToken(fcmToken).subscribe();
+        }
+      }
+    }
+    ```
+
+    The token is sent to:
+
+    ```
+    POST /api/user/fcm-token
+    Authorization: Bearer <token>
+
+    { "fcm_token": "<device-fcm-token>" }
+    ```
+
+    From this point on, the backend can address push notifications directly to this device.
+  </Step>
+</Steps>
+
+## Token storage reference
+
+| `localStorage` key  | Purpose                                                        |
+|---------------------|----------------------------------------------------------------|
+| `fcm_token_temp`    | Temporary storage for the FCM token before the user logs in.  |
+| `token_seguridad`   | The authenticated API bearer token used to call the backend.  |
+
+<CardGroup cols={2}>
+  <Card title="My Reports" icon="list-check" href="/features/my-reports">
+    See report status changes reflected in your dashboard.
+  </Card>
+  <Card title="Account Verification" icon="shield-halved" href="/features/account-verification">
+    Get notified when your identity documents are reviewed.
+  </Card>
+</CardGroup>

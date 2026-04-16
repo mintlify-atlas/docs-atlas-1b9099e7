@@ -1,0 +1,133 @@
+---
+title: "Verify your identity with CURP and INE"
+description: "Incidencias Smart requires CURP and INE photo verification before you can file reports. Covers every account status from invitado through approved or rejected."
+---
+
+Incidencias Smart only allows verified citizens to submit incident reports to local government. Before you can use the reporting feature, your account must be approved by an administrator who reviews the identity documents you upload through the profile screen. This page explains every status your account can be in, what actions are available at each stage, and how the correction flow works when the admin flags specific documents for resubmission.
+
+<Tip>
+  The profile page displays a **completion percentage** that increases as you supply each document. The `calcularPorcentaje()` function starts at 50% for having a registered account, adds 10% for a valid 18-character CURP, 20% for the INE front photo, and 20% for the INE back photo.
+</Tip>
+
+## Account status lifecycle
+
+<AccordionGroup>
+  <Accordion title="invitado — Documents not yet submitted">
+    This is the initial state for every new account. You have registered but have not yet uploaded any identity documents.
+
+    **What you can do:**
+    - Navigate to the Profile tab.
+    - Enter your 18-character CURP (automatically uppercased before submission).
+    - Upload a photo of the **front** of your INE (Credencial para Votar).
+    - Upload a photo of the **back** of your INE.
+
+    All three fields are required before the submit button becomes active. Once you tap **Send**, your account transitions to `pending`.
+
+    ```typescript
+    // CURP is forcibly uppercased on submission
+    formData.append('curp', this.usuario.curp.toUpperCase());
+    ```
+  </Accordion>
+
+  <Accordion title="pending — Awaiting admin review">
+    Your documents have been received and are queued for administrator review. No action is needed on your part.
+
+    **What you can do:**
+    - Check back on the Profile tab to see if the status has changed.
+    - The app re-syncs your status every time the Profile screen becomes active via `verificarEstatus()`.
+
+    You will receive a push notification when the review is complete.
+  </Accordion>
+
+  <Accordion title="action_required — Corrections needed">
+    The administrator reviewed your submission and flagged one or more documents as needing correction. The backend returns an array of field names that require resubmission:
+
+    ```json
+    {
+      "status": "action_required",
+      "correction_fields": ["ine_frente", "ine_reverso"]
+    }
+    ```
+
+    Possible values in `correction_fields`:
+
+    | Field name    | Document              |
+    |---------------|-----------------------|
+    | `curp`        | CURP string (18 chars)|
+    | `ine_frente`  | INE front photo       |
+    | `ine_reverso` | INE back photo        |
+
+    The `necesitaCorregir(campo)` function checks whether a given field is in this array and shows or hides each input accordingly:
+
+    ```typescript
+    necesitaCorregir(campo: string): boolean {
+      if (this.usuario.status === 'action_required' && this.usuario.correction_fields) {
+        return this.usuario.correction_fields.includes(campo);
+      }
+      return false;
+    }
+    ```
+
+    Only the flagged fields are shown; you do not need to re-upload documents that were already accepted.
+  </Accordion>
+
+  <Accordion title="approved — Fully verified">
+    Your identity has been confirmed. You can now submit incident reports. The report wizard checks this status before allowing submission:
+
+    ```typescript
+    async enviarReporte() {
+      if (this.usuario.status !== 'approved') return;
+      // ...
+    }
+    ```
+
+    No further action is needed in the Profile tab unless you want to update your password.
+  </Accordion>
+
+  <Accordion title="rejected — Account rejected">
+    The administrator rejected your account. A `rejection_reason` is returned by the backend and displayed via a system alert:
+
+    ```typescript
+    // Triggered automatically on a 403 response
+    private async mostrarAlertaRechazo(motivo: string) {
+      // Shows an alert with the rejection reason and instructions
+      // to visit the municipality offices
+    }
+    ```
+
+    <Warning>
+      If your account is **rejected**, you must visit the municipality offices (Ayuntamiento) in person with your original documents. The app cannot reinstate a rejected account through the self-service flow.
+    </Warning>
+  </Accordion>
+</AccordionGroup>
+
+## Document upload flow
+
+Photos for both sides of the INE are captured using `@capacitor/camera`. An action sheet lets you choose the source:
+
+```typescript
+// Source options shown in the action sheet
+CameraSource.Camera  // Take a new photo with the camera
+CameraSource.Photos  // Pick an existing image from the gallery
+```
+
+Photos are captured at 60% quality and sent to the backend as `FormData` blobs:
+
+```
+POST /api/verificar-cuenta
+Authorization: Bearer <token>
+Content-Type: multipart/form-data
+
+curp=ABCD123456HDFXYZ01
+ine_frente=<blob>
+ine_reverso=<blob>
+```
+
+<CardGroup cols={2}>
+  <Card title="Submit a Report" icon="triangle-exclamation" href="/features/incident-reporting">
+    Once approved, use the three-step wizard to report your first incident.
+  </Card>
+  <Card title="Push Notifications" icon="bell" href="/features/push-notifications">
+    Receive a notification when your account is approved or rejected.
+  </Card>
+</CardGroup>

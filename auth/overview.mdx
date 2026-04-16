@@ -1,0 +1,90 @@
+---
+title: "Authentication in Incidencias Smart"
+description: "Learn how Incidencias Smart authenticates citizens using Bearer tokens (Laravel Sanctum), email/password login, and Google Sign-In via Capacitor."
+---
+
+Incidencias Smart uses **Laravel Sanctum** Bearer token authentication to protect all API requests. This page covers every auth method the app supports, explains how tokens are stored and attached to requests, and describes how the app responds when a session expires or an account is rejected.
+
+## How tokens work
+
+After a successful login or registration, the Laravel API returns an `access_token`. The app stores this token in `localStorage` under the key `token_seguridad` and uses it for every subsequent API call.
+
+```typescript
+// auth.service.ts — session storage after login
+private guardarSesion(res: any) {
+  if (res.access_token) {
+    localStorage.setItem('token_seguridad', res.access_token);
+    localStorage.setItem('usuario', JSON.stringify(res.user));
+  }
+}
+```
+
+The HTTP interceptor (`auth.interceptor.ts`) automatically injects the token into every outgoing request:
+
+```typescript
+// auth.interceptor.ts — automatic header injection
+const token = localStorage.getItem('token_seguridad');
+if (token) {
+  request = request.clone({
+    setHeaders: { Authorization: `Bearer ${token}` }
+  });
+}
+```
+
+<Note>
+Every authenticated API call sends the header `Authorization: Bearer {token_seguridad}`. You do not need to add this header manually in any service method.
+</Note>
+
+## Error handling
+
+The app handles two specific HTTP error statuses that relate to authentication:
+
+**401 — Token expired or invalid**
+
+When any request returns a `401`, the HTTP interceptor immediately clears all `localStorage` data and redirects the user to `/login`. `AuthService.manejarErrorAuth` also calls `limpiarTodo()` for auth-specific requests that go through the service's own error handling.
+
+**403 — Account rejected**
+
+A `403` response means the citizen's account has been reviewed and rejected by an admin. This is handled by `AuthService.manejarErrorAuth()` (not the interceptor). The app shows an alert with the rejection reason from `err.error.motivo` and calls `limpiarTodo()` when the user dismisses it.
+
+```typescript
+// auth.service.ts — error handler (not the interceptor)
+private manejarErrorAuth(err: any) {
+  if (err.status === 403 && err.error) {
+    const motivo = err.error.motivo || 'Tus documentos fueron marcados como inválidos o falsos.';
+    this.mostrarAlertaRechazo(motivo);
+    return throwError(() => err);
+  }
+  if (err.status === 401) {
+    this.limpiarTodo();
+  }
+  return throwError(() => err);
+}
+```
+
+## Authentication methods
+
+<CardGroup cols={2}>
+  <Card title="Email and password" icon="envelope" href="/auth/registration">
+    Create a citizen account with your full name, email, CURP, and INE photos. Accounts start in `invitado` status pending admin review.
+  </Card>
+  <Card title="Google Sign-In" icon="google" href="/auth/google-login">
+    Sign in natively with your Google account using the `@codetrix-studio/capacitor-google-auth` Capacitor plugin. No web popup.
+  </Card>
+  <Card title="Password recovery" icon="key" href="/auth/password-recovery">
+    Reset your password using a 6-digit PIN sent to your registered email address in two steps.
+  </Card>
+  <Card title="Account verification" icon="shield-halved" href="/features/account-verification">
+    Understand the document verification workflow and all account status states.
+  </Card>
+</CardGroup>
+
+## localStorage keys
+
+| Key | Value | Set by |
+|---|---|---|
+| `token_seguridad` | Laravel Sanctum access token | `guardarSesion` |
+| `usuario` | Serialized user object (JSON) | `guardarSesion` |
+| `login_method` | `'normal'` or `'google'` | Login page |
+| `user_photo` | Google profile picture URL | Google login |
+| `fcm_token_temp` | Firebase Cloud Messaging token (temporary) | Firebase service |

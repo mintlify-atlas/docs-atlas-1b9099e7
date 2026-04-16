@@ -1,0 +1,128 @@
+---
+title: 'Set up Firebase for push notifications'
+description: 'Configure Firebase Cloud Messaging in Incidencias Smart to deliver push notifications to Android devices via the Capacitor push notifications plugin.'
+---
+
+Incidencias Smart uses Firebase Cloud Messaging (FCM) to deliver push notifications to Android devices. Firebase is the only cloud service in the stack: the app handles user authentication through its own Laravel backend, not through Firebase Authentication. This page explains how FCM is wired up and how to configure a Firebase project for your own deployment.
+
+<Note>
+  The app uses Firebase **only** for Cloud Messaging (FCM). Firebase Authentication is not used. All login, registration, and session management go through the Laravel API at `apiUrl`.
+</Note>
+
+## How FCM is integrated
+
+The app uses two packages to interact with FCM:
+
+- `@capacitor/push-notifications` (`^8.0.3`) — native Android plugin that registers the device with FCM and receives incoming messages.
+- `@angular/fire` (`^20.0.1`) — Angular SDK for Firebase, used to initialise the Firebase app with the credentials in `environment.ts`.
+
+The token registration flow works as follows:
+
+1. On app startup, `@capacitor/push-notifications` requests permission and registers with FCM.
+2. FCM returns a device token (`fcm_token`).
+3. The app sends the token to the Laravel backend: `POST /api/user/fcm-token`.
+4. The backend stores the token and uses it to target push notifications to the specific device.
+
+## Setup steps
+
+<Steps>
+  <Step title="Create a Firebase project">
+    Go to the [Firebase console](https://console.firebase.google.com) and create a new project, or use the existing project (`conexionfirebase-2b4a9`).
+
+    Enable **Google Analytics** during project creation if you want the `measurementId` field in `environment.ts` to be functional. You can skip it if Analytics is not needed.
+  </Step>
+
+  <Step title="Add an Android app to the project">
+    In the Firebase console, open your project and click **Add app → Android**.
+
+    Enter the following values:
+
+    | Field | Value |
+    |---|---|
+    | Android package name | `com.incidenciassmart.app` |
+    | App nickname | Incidencias Smart (optional) |
+    | Debug signing certificate SHA-1 | Required for Google Sign-In; optional for FCM only |
+
+    The package name must match `appId` in `capacitor.config.ts` exactly.
+  </Step>
+
+  <Step title="Download google-services.json">
+    After registering the Android app, the Firebase console prompts you to download `google-services.json`. This file contains your project credentials for the Android native layer.
+
+    <Warning>
+      `google-services.json` contains sensitive API keys. Do **not** commit it to a public repository. The `android/app/.gitignore` should exclude it, but verify this before pushing.
+    </Warning>
+  </Step>
+
+  <Step title="Place google-services.json in android/app/">
+    Copy the downloaded file into the Android app module directory:
+
+    ```
+    android/
+    └── app/
+        └── google-services.json   ← place here
+    ```
+
+    The Android Gradle build reads this file automatically. If the file is missing, the build will fail with a `google-services.json` not found error.
+  </Step>
+
+  <Step title="Update environment.ts with your Firebase config">
+    In the Firebase console, open **Project settings → Your apps → Web app** (or add a web app if none exists). Copy the SDK configuration object and paste it into `src/environments/environment.ts` and `src/environments/environment.prod.ts`.
+
+    ```typescript
+    firebase: {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.firebasestorage.app",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID",
+      measurementId: "YOUR_MEASUREMENT_ID"
+    }
+    ```
+
+    The existing project uses these values (for reference):
+
+    | Field | Value |
+    |---|---|
+    | `projectId` | `conexionfirebase-2b4a9` |
+    | `messagingSenderId` | `861526039202` |
+    | `authDomain` | `conexionfirebase-2b4a9.firebaseapp.com` |
+    | `storageBucket` | `conexionfirebase-2b4a9.firebasestorage.app` |
+  </Step>
+
+  <Step title="Enable Cloud Messaging in the Firebase console">
+    Go to **Build → Cloud Messaging** in your Firebase project and confirm it is enabled. No additional configuration is needed in the Firebase console for basic FCM delivery to Android.
+
+    Optionally, configure notification channels or default sound and icon under **Project settings → Cloud Messaging → Android app configuration**.
+  </Step>
+</Steps>
+
+## FCM token endpoint
+
+After the app registers with FCM and receives a device token, it sends the token to the backend so the server can address notifications to specific users:
+
+```
+POST /api/user/fcm-token
+Authorization: Bearer {token}
+
+{
+  "fcm_token": "<device_fcm_token>"
+}
+```
+
+This call is made by the Angular service that listens to the `@capacitor/push-notifications` `registration` event.
+
+## Verifying the setup
+
+Once everything is configured, you can test push delivery from the Firebase console:
+
+1. Build and install the app on an Android device or emulator.
+2. Open the app so it registers and sends the FCM token to the backend.
+3. In the Firebase console, go to **Engage → Messaging → Send your first message**.
+4. Target the notification to your test device using the **Test on device** option (paste the FCM token).
+5. Confirm the notification appears on the device.
+
+<Note>
+  Push notifications do not work in the browser or in Android emulators without Google Play Services. Use a physical Android device or a Google Play–enabled emulator image for end-to-end testing.
+</Note>

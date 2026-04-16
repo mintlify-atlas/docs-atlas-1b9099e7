@@ -1,0 +1,79 @@
+---
+title: "Incidencias Smart REST API overview"
+description: "Reference for the Incidencias Smart Laravel REST API: base URL, Bearer token authentication, content types, and common error codes explained."
+---
+
+Incidencias Smart exposes a Laravel-based REST API that powers the Ionic mobile app. All requests go to the base URL `https://incidenciassmart.site/api`. Protected endpoints require a Bearer token obtained from the login or register response, which the app stores in `localStorage` under the key `token_seguridad` and sends in the `Authorization` header of every authenticated request.
+
+## Base URL
+
+```
+https://incidenciassmart.site/api
+```
+
+## Authentication
+
+Authenticated endpoints require the following header:
+
+```
+Authorization: Bearer {token}
+```
+
+Obtain a token by calling `POST /api/login`, `POST /api/register`, or `POST /api/login-google`. The response always includes an `access_token` field. Pass this value as the Bearer credential in subsequent requests.
+
+<Note>
+  Tokens are invalidated server-side when the user calls `POST /api/logout`. The app clears `localStorage` and redirects to the login screen on receipt of a `401` response.
+</Note>
+
+## Content types
+
+| Endpoint type | Content-Type |
+|---|---|
+| Most requests | `application/json` |
+| File uploads (register, verify account) | `multipart/form-data` |
+| Image in incident reports | `application/json` with base64 data URL in body |
+
+## Authenticated request example
+
+```bash
+curl -H "Authorization: Bearer {token}" \
+     https://incidenciassmart.site/api/user
+```
+
+## Error codes
+
+| Code | Meaning |
+|---|---|
+| `401 Unauthorized` | Token missing, invalid, or expired. The session is cleared and the user is redirected to login. |
+| `403 Forbidden` | Account has been rejected by an administrator. The response body contains a `motivo` field with the rejection reason. |
+| `422 Unprocessable Entity` | Validation failed. The response body contains an `errors` object with field-level messages (e.g. duplicate email or CURP). |
+
+<Warning>
+  A `403` response on login or register means the account has been explicitly rejected. The app shows an alert with the rejection reason from `err.error.motivo` and then clears the session.
+</Warning>
+
+## Endpoint groups
+
+<CardGroup cols={3}>
+  <Card
+    title="Authentication"
+    icon="key"
+    href="/api/auth-endpoints"
+  >
+    Register, login, Google login, logout, and password recovery endpoints.
+  </Card>
+  <Card
+    title="Incident reports"
+    icon="triangle-exclamation"
+    href="/api/incidents-endpoints"
+  >
+    Fetch incident categories, submit new reports, and list your own reports.
+  </Card>
+  <Card
+    title="User profile"
+    icon="user"
+    href="/api/user-endpoints"
+  >
+    Get the authenticated user, verify account documents, change password, and register FCM tokens.
+  </Card>
+</CardGroup>

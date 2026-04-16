@@ -1,0 +1,96 @@
+---
+title: 'Prerequisites for building Incidencias Smart'
+description: 'Tools, SDKs, and accounts required to build and run the Incidencias Smart Ionic + Angular + Capacitor app locally or for Android.'
+---
+
+Before you can build or run Incidencias Smart, you need several tools installed on your development machine and a few cloud accounts configured. This page lists every requirement for developers who want to compile, test, or deploy the app.
+
+<Note>
+  Incidencias Smart is built with Angular 20 and Capacitor 8. Node.js 20 or later is required because Angular 20 drops support for earlier Node versions.
+</Note>
+
+## Required tools
+
+<Steps>
+  <Step title="Node.js 20 or later">
+    Angular 20 requires Node.js 20+. Download from [nodejs.org](https://nodejs.org) or use a version manager like `nvm`.
+
+    ```bash
+    node --version   # must print v20.x.x or later
+    npm --version
+    ```
+  </Step>
+
+  <Step title="Angular CLI">
+    Install the Angular CLI globally. The project uses Angular 20, so install the matching major version.
+
+    ```bash
+    npm install -g @angular/cli@20
+    ng version
+    ```
+  </Step>
+
+  <Step title="Ionic CLI">
+    The Ionic CLI provides the `ionic` command used for serving, building, and running on device.
+
+    ```bash
+    npm install -g @ionic/cli
+    ionic --version
+    ```
+  </Step>
+
+  <Step title="Capacitor CLI">
+    `@capacitor/cli` is included as a project `devDependency` at `^8.1.0`, so it is available via `npx cap` after `npm install`. No global install is required.
+
+    ```bash
+    npx cap --version   # run after npm install
+    ```
+  </Step>
+
+  <Step title="Android Studio">
+    Android Studio is required to compile and sign the Android APK or AAB. Install it from [developer.android.com/studio](https://developer.android.com/studio).
+
+    After installation, open Android Studio and complete the SDK setup wizard. You need:
+
+    - Android SDK (API level 34 or later recommended)
+    - Android SDK Build-Tools
+    - Java Development Kit (JDK 17+, bundled with Android Studio)
+  </Step>
+</Steps>
+
+## Required accounts and services
+
+<CardGroup cols={2}>
+  <Card title="Firebase project" icon="fire">
+    The app uses Firebase Cloud Messaging (FCM) for push notifications. You need a Firebase project with Cloud Messaging enabled and a `google-services.json` file downloaded for the Android app.
+  </Card>
+
+  <Card title="Google Cloud OAuth" icon="google">
+    Google Sign-In is handled via the `@codetrix-studio/capacitor-google-auth` plugin. You need a Google Cloud project with an OAuth 2.0 client ID configured for the Android package `com.incidenciassmart.app`.
+  </Card>
+
+  <Card title="Laravel backend" icon="server">
+    All API calls go to `https://incidenciassmart.site/api`. You need a running Laravel backend at that URL, or a local instance with the `apiUrl` in `environment.ts` updated to match.
+  </Card>
+
+  <Card title="Git and a code editor" icon="code">
+    Clone the repository and open it in your preferred editor. VS Code with the Angular Language Service extension is recommended.
+  </Card>
+</CardGroup>
+
+## Dependency overview
+
+The table below summarises the key packages and their roles.
+
+| Package | Version | Purpose |
+|---|---|---|
+| `@angular/core` | ^20.0.0 | Framework |
+| `@ionic/angular` | ^8.0.0 | UI components |
+| `@capacitor/core` | ^8.1.0 | Native bridge |
+| `@capacitor/android` | ^8.3.0 | Android target |
+| `@capacitor/push-notifications` | ^8.0.3 | FCM integration |
+| `@capacitor/camera` | ^8.0.0 | Photo capture |
+| `@capacitor/geolocation` | ^8.1.0 | GPS location |
+| `@angular/fire` | ^20.0.1 | Firebase SDK |
+| `@codetrix-studio/capacitor-google-auth` | ^3.4.0-rc.4 | Google Sign-In |
+| `firebase` | ^12.10.0 | Firebase JS SDK |
